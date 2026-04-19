@@ -1,0 +1,84 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A parent or teacher account.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["parent", "teacher", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "subscriptionStatus": { "type": "string", "enum": ["free", "premium"] }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Child": {
+      "title": "Child",
+      "description": "A student or child player profile.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "parentId": { "type": "string", "description": "UID of the parent/teacher" },
+        "name": { "type": "string" },
+        "age": { "type": "integer" },
+        "avatar": { "type": "string" },
+        "totalPoints": { "type": "integer" },
+        "totalStars": { "type": "integer" },
+        "totalCoins": { "type": "integer" },
+        "level": { "type": "integer" }
+      },
+      "required": ["id", "parentId", "name", "age"]
+    },
+    "GameSession": {
+      "title": "GameSession",
+      "description": "Record of a single math game session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "childId": { "type": "string" },
+        "gameType": { "type": "string", "enum": ["addition", "subtraction", "multiplication"] },
+        "score": { "type": "integer" },
+        "accuracy": { "type": "number" },
+        "correctAnswers": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "difficulty": { "type": "integer" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "childId", "score", "timestamp"]
+    },
+    "Reward": {
+      "title": "Reward",
+      "description": "A badge or special achievement earned by a child.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "childId": { "type": "string" },
+        "type": { "type": "string", "enum": ["badge", "item"] },
+        "name": { "type": "string" },
+        "icon": { "type": "string" },
+        "earnedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "childId", "name", "earnedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile data."
+    },
+    "/children/{childId}": {
+      "schema": "Child",
+      "description": "Child profile data."
+    },
+    "/children/{childId}/sessions/{sessionId}": {
+      "schema": "GameSession",
+      "description": "History of game sessions for a child."
+    },
+    "/children/{childId}/rewards/{rewardId}": {
+      "schema": "Reward",
+      "description": "Rewards earned by a child."
+    }
+  }
+}

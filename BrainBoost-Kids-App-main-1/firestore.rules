@@ -1,0 +1,135 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required)
+    //   - displayName: string
+    //   - role: string (parent, teacher, admin)
+    //   - createdAt: timestamp
+    //   - subscriptionStatus: string (free, premium)
+    //
+    // Collection: children
+    // Fields:
+    //   - id: string (required)
+    //   - parentId: string (required) - UID of the parent/teacher
+    //   - name: string (required)
+    //   - age: int (required)
+    //   - avatar: string
+    //   - totalPoints: int
+    //   - totalStars: int
+    //   - totalCoins: int
+    //   - level: int
+    //
+    // Collection: children/{childId}/sessions
+    // Fields:
+    //   - id: string (required)
+    //   - childId: string (required)
+    //   - gameType: string
+    //   - score: int
+    //   - accuracy: float
+    //   - correctAnswers: int
+    //   - totalQuestions: int
+    //   - difficulty: int
+    //   - timestamp: timestamp
+    //
+    // Collection: children/{childId}/rewards
+    // Fields:
+    //   - id: string (required)
+    //   - childId: string (required)
+    //   - type: string
+    //   - name: string
+    //   - icon: string
+    //   - earnedAt: timestamp
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "okunolaakanji@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isParentOfChild(childId) {
+      return isAuthenticated() && 
+        get(/databases/$(database)/documents/children/$(childId)).data.parentId == request.auth.uid;
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['uid', 'email', 'displayName', 'role', 'createdAt', 'subscriptionStatus']) &&
+             data.uid is string && data.uid.size() > 0 &&
+             data.email is string && isValidEmail(data.email) &&
+             data.role in ['parent', 'teacher', 'admin'];
+    }
+
+    function isValidChild(data) {
+      return hasOnlyAllowedFields(['id', 'parentId', 'name', 'age', 'avatar', 'totalPoints', 'totalStars', 'totalCoins', 'level']) &&
+             data.id is string && data.parentId is string &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 50 &&
+             data.age is int && data.age >= 0;
+    }
+
+    function isValidSession(data) {
+      return hasOnlyAllowedFields(['id', 'childId', 'gameType', 'score', 'accuracy', 'correctAnswers', 'totalQuestions', 'difficulty', 'timestamp']) &&
+             data.id is string && data.childId is string &&
+             data.score is int && data.timestamp is timestamp;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) && (request.resource.data.role != 'admin' || isAdmin());
+      allow update: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) && (request.resource.data.role == resource.data.role || isAdmin());
+    }
+
+    match /children/{childId} {
+      allow read: if isAuthenticated() && (resource.data.parentId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.parentId == request.auth.uid && isValidChild(request.resource.data);
+      allow update: if isAuthenticated() && resource.data.parentId == request.auth.uid && isValidChild(request.resource.data) && request.resource.data.parentId == resource.data.parentId;
+      allow delete: if isAuthenticated() && resource.data.parentId == request.auth.uid;
+
+      match /sessions/{sessionId} {
+        allow read: if isAuthenticated() && (isParentOfChild(childId) || isAdmin());
+        allow create: if isAuthenticated() && isParentOfChild(childId) && isValidSession(request.resource.data);
+      }
+
+      match /rewards/{rewardId} {
+        allow read: if isAuthenticated() && (isParentOfChild(childId) || isAdmin());
+        allow create: if isAuthenticated() && isParentOfChild(childId);
+      }
+    }
+  }
+}
